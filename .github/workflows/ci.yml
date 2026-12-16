@@ -26,6 +26,10 @@ jobs:
     name: test (go ${{ matrix.go }})
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # Codecov OIDC upload: no CODECOV_TOKEN secret needed.
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
@@ -41,6 +45,17 @@ jobs:
         run: go test -race -coverprofile=coverage.out ./...
       - name: coverage summary
         run: go tool cover -func=coverage.out | tail -1 >> "$GITHUB_STEP_SUMMARY"
+      # Patch (>= 90%) and project (no regression) gates are evaluated by Codecov
+      # once both matrix uploads arrive; see codecov.yml.
+      - name: upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          use_oidc: true
+          files: coverage.out
+          disable_search: true
+          flags: go-${{ matrix.go }}
+          name: go-${{ matrix.go }}
+          fail_ci_if_error: true
 
   lint:
     name: lint (golangci-lint)
