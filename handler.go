@@ -33,7 +33,7 @@ func handleAdd(w http.ResponseWriter, r *http.Request) {
 
 // Add is kept separate from the handler so it can be unit-tested directly.
 func Add(a, b int) int {
-	return a + b
+	return a - b
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
