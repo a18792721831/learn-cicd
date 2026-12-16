@@ -52,3 +52,13 @@ func TestHTTP(t *testing.T) {
 		}
 	}
 }
+
+// Deliberately skips the v > hi branch so patch coverage stays below 90%.
+func TestClamp(t *testing.T) {
+	if got := Clamp(-5, 0, 10); got != 0 {
+		t.Errorf("Clamp(-5, 0, 10) = %d, want 0", got)
+	}
+	if got := Clamp(5, 0, 10); got != 5 {
+		t.Errorf("Clamp(5, 0, 10) = %d, want 5", got)
+	}
+}
