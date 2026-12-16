@@ -1,8 +1,12 @@
-# Step 1-2: run tests and lint on every PR and every push to main.
+# Run tests, lint and coverage gates on every PR and every push to main.
 #
 # Jobs:
-#   test  ─┐
-#   lint  ─┴─> ci-ok   (the single check branch protection requires)
+#   test (matrix) ──> coverage ─┐
+#   lint ───────────────────────┴─> ci-ok   (required by branch protection)
+#
+# Coverage gates:
+#   codecov/patch  changed lines >= 90%          (Codecov, see codecov.yml)
+#   coverage       total not below the PR base   (scripts/coverage-gate.sh)
 name: ci
 
 on:
@@ -56,6 +60,36 @@ jobs:
           flags: go-${{ matrix.go }}
           name: go-${{ matrix.go }}
           fail_ci_if_error: true
+      # Codecov's free plan has no project status, so total-coverage regression
+      # is checked by the `coverage` job instead. On PRs, measure the base commit
+      # with the same Go version so both sides are compared like for like.
+      - name: checkout PR base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+      - name: base coverage
+        if: github.event_name == 'pull_request'
+        working-directory: base
+        run: go test -coverprofile=../coverage-base.out ./...
+      - name: stage coverage profiles
+        env:
+          GO_LABEL: go-${{ matrix.go }}
+        run: |
+          mkdir -p profiles/head
+          cp coverage.out "profiles/head/$GO_LABEL.out"
+          if [ -f coverage-base.out ]; then
+            mkdir -p profiles/base
+            cp coverage-base.out "profiles/base/$GO_LABEL.out"
+          fi
+      - name: upload coverage profiles
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-go-${{ matrix.go }}
+          path: profiles/
+          retention-days: 7
+          if-no-files-found: error
 
   lint:
     name: lint (golangci-lint)
@@ -70,11 +104,34 @@ jobs:
         with:
           version: v2.16.0
 
+  # Runs after every test matrix job: merges their profiles into one total and,
+  # on PRs, fails if it is lower than the base commit's total.
+  coverage:
+    name: coverage (total, no regression)
+    needs: [test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: download coverage profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-go-*
+          path: profiles
+          merge-multiple: true
+      - name: compare total coverage with base
+        run: |
+          if [ -d profiles/base ]; then
+            sh scripts/coverage-gate.sh profiles/head profiles/base
+          else
+            sh scripts/coverage-gate.sh profiles/head
+          fi
+
   # Aggregate gate. `if: always()` makes it run even when a dependency fails,
   # so branch protection always gets a result instead of waiting forever.
   ci-ok:
     name: ci-ok
-    needs: [test, lint]
+    needs: [test, lint, coverage]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 1

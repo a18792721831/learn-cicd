@@ -1,9 +1,10 @@
 # Codecov 配置。字段说明：https://docs.codecov.com/docs/codecov-yaml
 #
 # 覆盖率门禁：
-#   codecov/patch    PR 改动的行（增量代码）覆盖率不低于 90%
-#   codecov/project  整体覆盖率不低于 PR base 提交（不允许退化）
-# 两个状态都要在 main 的分支保护里设为必过才会真正挡住合并。
+#   codecov/patch  PR 改动的行（增量代码）覆盖率不低于 90%，已设为 main 必过检查。
+#
+# 整体覆盖率不退化不在这里做：Codecov 免费的 Developer 计划不提供 project
+# 状态，改由 ci.yml 的 coverage job（scripts/coverage-gate.sh）和 PR base 比较。
 
 codecov:
   # CI 失败时不给出通过的覆盖率状态。
@@ -17,12 +18,8 @@ coverage:
   precision: 2
   round: down
   status:
-    project:
-      default:
-        # auto：和 base 提交（PR 的目标分支，或 push 时的父提交）的覆盖率比较。
-        target: auto
-        # 0%：整体覆盖率降低任何一点都失败。
-        threshold: 0%
+    # 免费计划不会发 project 状态，显式关掉，避免以为它在生效。
+    project: off
     patch:
       default:
         target: 90%
